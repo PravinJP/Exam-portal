@@ -1,10 +1,7 @@
 package com.project.exam_portal.common.auth.controller;
 
 import com.project.exam_portal.common.auth.models.Users;
-import com.project.exam_portal.common.auth.payload.LoginRequest;
-import com.project.exam_portal.common.auth.payload.SignUpRequest;
-import com.project.exam_portal.common.auth.payload.UserResponse;
-import com.project.exam_portal.common.auth.payload.ApiResponse;
+import com.project.exam_portal.common.auth.payload.*;
 import com.project.exam_portal.common.auth.services.AuthService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -25,23 +22,38 @@ public class AuthController {
     }
 
     // Admin registers Teacher/Student
-    @PostMapping("/register")
-    public ResponseEntity<?> registerUser(@RequestBody SignUpRequest signUpRequest) {
-        if ("TEACHER".equalsIgnoreCase(signUpRequest.getRoles())) {
-            return authService.registerUser(signUpRequest);
-        } else if ("STUDENT".equalsIgnoreCase(signUpRequest.getRoles())) {
-            return authService.registerUser(signUpRequest);
-        } else {
-            return ResponseEntity.badRequest()
-                    .body(new ApiResponse(false, "Invalid role. Use TEACHER or STUDENT"));
-        }
-    }
+//    @PostMapping("/register")
+//    public ResponseEntity<?> registerUser(@RequestBody SignUpRequest signUpRequest) {
+//        if ("TEACHER".equalsIgnoreCase(signUpRequest.getRoles())) {
+//            return authService.registerUser(signUpRequest);
+//        } else if ("STUDENT".equalsIgnoreCase(signUpRequest.getRoles())) {
+//            return authService.registerUser(signUpRequest);
+//        } else {
+//            return ResponseEntity.badRequest()
+//                    .body(new ApiResponse(false, "Invalid role. Use TEACHER or STUDENT"));
+//        }
+//    }
 
     // ✅ Login (same idea as your ecommerce /signin)
-    @PostMapping("/login")
-    public ResponseEntity<?> loginUser(@RequestBody LoginRequest loginRequest) {
-        return authService.login(loginRequest); // this already uses authenticationManager + JwtUtils
+    @PostMapping("/admin/login")
+    public ResponseEntity<?> loginAdmin(@RequestBody LoginRequest loginRequest) {
+        return authService.loginAdmin(loginRequest);
     }
+
+    // -------------------- Teacher --------------------
+
+    @PostMapping("/teacher/login")
+    public ResponseEntity<?> loginTeacher(@RequestBody TeacherLoginRequest request) {
+        return authService.loginTeacher(request);
+    }
+
+    // -------------------- Student --------------------
+
+    @PostMapping("/student/login")
+    public ResponseEntity<?> loginStudent(@RequestBody StudentLoginRequest request) {
+        return authService.loginStudent(request);
+    }
+
 
     // ✅ Logout
     @PostMapping("/logout")
@@ -59,5 +71,17 @@ public class AuthController {
                 null,
                 authentication.getName()
         ));
+    }
+    @GetMapping("/all")
+    public ResponseEntity<?> getAllUsers() {
+        return authService.getAllUsers();
+    }
+
+    @PutMapping("/update-user/{userId}")
+    public ResponseEntity<?> updateUser(
+            @PathVariable Long userId,
+            @RequestBody UpdateUser request
+    ) {
+        return authService.updateUserDetails(userId,request);
     }
 }

@@ -1,7 +1,5 @@
 package com.project.exam_portal.common.auth.security;
 
-import com.project.exam_portal.common.auth.security.JwtAuthEntryPoint;
-import com.project.exam_portal.common.auth.security.JwtFilter;
 import com.project.exam_portal.common.auth.services.UserDetailsServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
@@ -55,27 +53,33 @@ public class SecurityConfig {
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(unauthorizedHandler))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // First Admin creation (only once) → permitAll
+                        // Allow error page
+                        .requestMatchers("/error").permitAll()
+
+                        // Admin signup (first time only)
                         .requestMatchers("/api/auth/admin-signup").permitAll()
+
+                        // Public logins
+                        .requestMatchers("/api/auth/admin/login").permitAll()
+                        .requestMatchers("/api/auth/teacher/login").permitAll()
+                        .requestMatchers("/api/auth/student/login").permitAll()
+
+                        // Only ADMIN can delete users
+                        .requestMatchers( "/api/users/**").hasRole("ADMIN")
+
 
                         // Admin registers teachers/students
                         .requestMatchers("/api/auth/register").hasRole("ADMIN")
 
-                        // Public login
-                        .requestMatchers("/api/auth/login").permitAll()
-
-                        // Logout needs authentication
+                        // Logout + /me require authentication
                         .requestMatchers("/api/auth/logout").authenticated()
-
-                        // Dashboard info needs authentication
                         .requestMatchers("/api/auth/me").authenticated()
 
-                        // Any other request must be authenticated
+                        // Everything else is protected
                         .anyRequest().authenticated()
                 );
 
         http.authenticationProvider(authenticationProvider());
-
         http.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

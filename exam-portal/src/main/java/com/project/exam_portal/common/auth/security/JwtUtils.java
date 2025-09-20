@@ -1,5 +1,8 @@
 package com.project.exam_portal.common.auth.security;
 
+import com.project.exam_portal.common.auth.models.Teacher;
+import com.project.exam_portal.common.auth.models.Student;
+import com.project.exam_portal.common.auth.models.Users;
 import com.project.exam_portal.common.auth.services.UserDetailsImpl;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
@@ -37,7 +40,7 @@ public class JwtUtils {
         return cookie != null ? cookie.getValue() : null;
     }
 
-    // 🔹 Extract JWT token from Authorization header
+    // 🔹 Extract JWT token from Authorization header (Bearer Token)
     public String getJwtFromHeader(HttpServletRequest request) {
         String bearerToken = request.getHeader("Authorization");
         if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
@@ -46,33 +49,74 @@ public class JwtUtils {
         return null;
     }
 
-    // 🔹 Generate JWT and store in HttpOnly Cookie
+    // =====================================================================
+    // ✅ Generate Tokens
+    // =====================================================================
+
+    // 🔹 For Admin (using UserDetailsImpl)
     public ResponseCookie generateJwtCookie(UserDetailsImpl userPrincipal) {
-        String jwt = generateToken(userPrincipal);
-        return ResponseCookie.from(jwtCookie, jwt)
-                .path("/")            // Available for all APIs
-                .maxAge(24 * 60 * 60) // 1 day
-                .httpOnly(true)       // Cannot be accessed by JS
-                .secure(false)        // ❌ change to true if using HTTPS
-                .build();
+        String jwt = generateToken(userPrincipal.getUsername(), userPrincipal.getAuthority().getAuthority());
+        return buildCookie(jwt);
     }
 
-    public ResponseCookie getCleanJwtCookie() {
-        return ResponseCookie.from(jwtCookie, null).path("/").build();
-    }
-
-    // 🔹 Generate JWT with single role
-    public String generateToken(UserDetailsImpl userPrincipal) {
+    // For Admin
+    public String generateTokenForAdmin(String username, String role) {
         return Jwts.builder()
-                .subject(userPrincipal.getUsername())
-                .claim("role", userPrincipal.getAuthority().getAuthority()) // single role
+                .subject(username)
+                .claim("role", role)
                 .issuedAt(new Date())
                 .expiration(new Date((new Date()).getTime() + jwtExpirationMs))
                 .signWith(key())
                 .compact();
     }
 
-    // 🔹 Extract username
+
+    // For Teacher
+    public String generateTokenForTeacher(Teacher teacher) {
+        return generateToken(teacher.getTeacherId(), "ROLE_TEACHER");
+    }
+
+    // For Student
+    public String generateTokenForStudent(Student student) {
+        return generateToken(student.getRollNumber(), "ROLE_STUDENT");
+    }
+
+
+
+    // Common generator
+    private String generateToken(String subject, String role) {
+        return Jwts.builder()
+                .subject(subject)
+                .claim("role", role)
+                .issuedAt(new Date())
+                .expiration(new Date((new Date()).getTime() + jwtExpirationMs))
+                .signWith(key())
+                .compact();
+    }
+
+    // 🔹 Helper: Build secure cookie
+    private ResponseCookie buildCookie(String jwt) {
+        return ResponseCookie.from(jwtCookie, jwt)
+                .path("/")
+                .maxAge(jwtExpirationMs / 1000)
+                .httpOnly(true)
+                .secure(false)        // ⚠️ set true in prod if HTTPS
+                .build();
+    }
+
+    // 🔹 Invalidate Token (Logout)
+    public ResponseCookie getCleanJwtCookie() {
+        return ResponseCookie.from(jwtCookie, "")
+                .path("/")
+                .maxAge(0)
+                .httpOnly(true)
+                .build();
+    }
+
+    // =====================================================================
+    // ✅ Token Parsing
+    // =====================================================================
+
     public String getUserNameFromJwtToken(String token) {
         return Jwts.parser()
                 .verifyWith((SecretKey) key())
@@ -82,7 +126,6 @@ public class JwtUtils {
                 .getSubject();
     }
 
-    // 🔹 Extract role
     public String getRoleFromJwtToken(String token) {
         Claims claims = Jwts.parser()
                 .verifyWith((SecretKey) key())

@@ -1,0 +1,17 @@
+package com.project.exam_portal.common.auth.payload;
+
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import java.util.List;
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class TeacherResponse {
+    private Long id;
+    private String teacherId;
+    private String department;
+    private String username;
+    private String email;
+}

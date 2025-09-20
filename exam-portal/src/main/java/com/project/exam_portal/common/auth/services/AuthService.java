@@ -1,14 +1,8 @@
 package com.project.exam_portal.common.auth.services;
 
-import com.project.exam_portal.common.auth.models.AppRole;
-import com.project.exam_portal.common.auth.models.Roles;
-import com.project.exam_portal.common.auth.models.Users;
-import com.project.exam_portal.common.auth.payload.LoginRequest;
-import com.project.exam_portal.common.auth.payload.SignUpRequest;
-import com.project.exam_portal.common.auth.payload.UserResponse;
-import com.project.exam_portal.common.auth.repositories.RoleRepository;
-import com.project.exam_portal.common.auth.repositories.UserRepository;
-import com.project.exam_portal.common.auth.payload.ApiResponse;
+import com.project.exam_portal.common.auth.models.*;
+import com.project.exam_portal.common.auth.payload.*;
+import com.project.exam_portal.common.auth.repositories.*;
 import com.project.exam_portal.common.auth.security.JwtUtils;
 
 import jakarta.transaction.Transactional;
@@ -24,6 +18,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -31,80 +27,34 @@ public class AuthService {
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
-    private final RoleRepository roleRepository;
+    private final TeacherRepository teacherRepository;
+    private final StudentRepository studentRepository;
     private final PasswordEncoder encoder;
     private final JwtUtils jwtUtil;
 
     /**
-     * 1️⃣ Admin Signup (first time only)
+     * ✅ Admin Signup (first time only)
      */
     public ResponseEntity<?> registerAdmin(SignUpRequest signUpRequest) {
-        // check if any user with ROLE_ADMIN already exists
-        Roles adminRole = roleRepository.findByRoleName(AppRole.ROLE_ADMIN)
-                .orElseThrow(() -> new RuntimeException("Error: Admin role not found in DB. Seed roles first!"));
-
-        if (userRepository.existsByRole(adminRole)) {
-            return ResponseEntity.badRequest()
-                    .body(new ApiResponse(false, "❌ Admin already exists!"));
+        if (userRepository.existsByRole(AppRole.ROLE_ADMIN)) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, "❌ Admin already exists!"));
         }
 
-        Users admin = new Users(
-                null,
-                signUpRequest.getUsername(),
-                signUpRequest.getEmail(),
-                encoder.encode(signUpRequest.getPassword()),
-                null,
-                true
-        );
-
-        admin.setRole(adminRole);
+        Users admin = Users.builder()
+                .username(signUpRequest.getUsername())
+                .email(signUpRequest.getEmail())
+                .password(encoder.encode(signUpRequest.getPassword()))
+                .role(AppRole.ROLE_ADMIN)
+                .build();
 
         userRepository.save(admin);
-
         return ResponseEntity.ok(new ApiResponse(true, "✅ Admin registered successfully!"));
     }
 
     /**
-     * 2️⃣ Register Teacher/Student (by Admin only)
+     * ✅ Admin Login
      */
-    public ResponseEntity<?> registerUser(SignUpRequest signUpRequest) {
-        if (userRepository.existsByUserName(signUpRequest.getUsername())) {
-            return ResponseEntity.badRequest()
-                    .body(new ApiResponse(false, "❌ Username already taken!"));
-        }
-
-        Users user = new Users(
-                null,
-                signUpRequest.getUsername(),
-                signUpRequest.getEmail(),
-                encoder.encode(signUpRequest.getPassword()),
-                null,
-                true
-        );
-
-        AppRole roleEnum;
-        if ("TEACHER".equalsIgnoreCase(signUpRequest.getRoles())) {
-            roleEnum = AppRole.ROLE_TEACHER;
-        } else if ("STUDENT".equalsIgnoreCase(signUpRequest.getRoles())) {
-            roleEnum = AppRole.ROLE_STUDENT;
-        } else {
-            return ResponseEntity.badRequest()
-                    .body(new ApiResponse(false, "❌ Invalid role. Must be STUDENT or TEACHER"));
-        }
-
-        Roles role = roleRepository.findByRoleName(roleEnum)
-                .orElseThrow(() -> new RuntimeException("Error: Role not found"));
-        user.setRole(role);
-
-        userRepository.save(user);
-
-        return ResponseEntity.ok(new ApiResponse(true, "✅ " + roleEnum.name() + " registered successfully!"));
-    }
-
-    /**
-     * 3️⃣ Login (Admin/Teacher/Student)
-     */
-    public ResponseEntity<?> login(LoginRequest loginRequest) {
+    public ResponseEntity<?> loginAdmin(LoginRequest loginRequest) {
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
                         loginRequest.getUserName(),
@@ -115,22 +65,77 @@ public class AuthService {
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
-        ResponseCookie jwtCookie = jwtUtil.generateJwtCookie(userDetails);
+
+        // ✅ Generate token with username + role
+        String token = jwtUtil.generateTokenForAdmin(userDetails.getUsername(), "ROLE_ADMIN");
+
+        UserResponse response = new UserResponse(
+                userDetails.getEmail(),       // email
+                userDetails.getId(),          // id
+                "ROLE_ADMIN",                 // role
+                token,                        // token
+                userDetails.getUsername()     // userName
+        );
 
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, jwtCookie.toString())
-                .body(new UserResponse(
-                        userDetails.getId(),
-                        userDetails.getUsername(),
-                        userDetails.getAuthorities().toString(),
-                        jwtCookie.getValue(),   // 🔑 send token in body too
-                        "✅ Logged in successfully!"
-                ));
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(response);
 
     }
 
+
     /**
-     * 4️⃣ Logout
+     * ✅ Teacher Login
+     */
+    public ResponseEntity<?> loginTeacher(TeacherLoginRequest request) {
+        Teacher teacher = teacherRepository
+                .findByTeacherIdAndDepartment(request.getTeacherId(), request.getDepartment())
+                .orElseThrow(() -> new RuntimeException("❌ Teacher not found!"));
+
+        Users user = teacher.getUser();
+
+        if (!encoder.matches(request.getPassword(), user.getPassword())) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, "❌ Invalid credentials for Teacher!"));
+        }
+
+        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                teacher.getTeacherId(), null, null);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        String token = jwtUtil.generateTokenForTeacher(teacher);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(new ApiResponse(true, "✅ Teacher logged in successfully! Token: " + token));
+    }
+
+    /**
+     * ✅ Student Login
+     */
+    public ResponseEntity<?> loginStudent(StudentLoginRequest request) {
+        Student student = studentRepository
+                .findByRollNumberAndDepartment(request.getRollNumber(), request.getDepartment())
+                .orElseThrow(() -> new RuntimeException("❌ Student not found!"));
+
+        Users user = student.getUser();
+
+        if (!encoder.matches(request.getPassword(), user.getPassword())) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, "❌ Invalid credentials for Student!"));
+        }
+
+        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                student.getRollNumber(), null, null);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+
+        String token = jwtUtil.generateTokenForStudent(student);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(new ApiResponse(true, "✅ Student logged in successfully! Token: " + token));
+    }
+
+    /**
+     * ✅ Logout
      */
     public ResponseEntity<?> logout() {
         ResponseCookie cookie = jwtUtil.getCleanJwtCookie();
@@ -138,4 +143,69 @@ public class AuthService {
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
                 .body(new ApiResponse(true, "✅ Logged out successfully!"));
     }
+
+    public ResponseEntity<?> getAllUsers() {
+        // ✅ Fetch all teachers
+        List<TeacherResponse> teacherResponses = teacherRepository.findAll().stream().map(teacher ->
+                new TeacherResponse(
+                        teacher.getId(),
+                        teacher.getTeacherId(),
+                        teacher.getDepartment(),
+                        teacher.getUser().getUsername(),
+                        teacher.getUser().getEmail()
+                )
+        ).toList();
+
+        // ✅ Fetch all students
+        List<StudentResponse> studentResponses = studentRepository.findAll().stream().map(student ->
+                new StudentResponse(
+                        student.getId(),
+                        student.getRollNumber(),
+                        student.getDepartment(),
+                        student.getUser().getUsername(),
+                        student.getUser().getEmail()
+                )
+        ).toList();
+
+        // ✅ Combine result
+        AllUsersResponse response = new AllUsersResponse(teacherResponses, studentResponses);
+
+        return ResponseEntity.ok(response);
+    }
+
+    public ResponseEntity<?> updateUserDetails(Long userId, UpdateUser request) {
+        Users user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("❌ User not found with id " + userId));
+
+        // Update common fields
+        if (request.getUsername() != null) user.setUsername(request.getUsername());
+        if (request.getEmail() != null) user.setEmail(request.getEmail());
+        if (request.getPassword() != null) user.setPassword(encoder.encode(request.getPassword()));
+
+        // Save user changes
+        userRepository.save(user);
+
+        // Update Teacher/Student details
+        if (user.getRole() == AppRole.ROLE_STUDENT) {
+            Student student = studentRepository.findByUser(user)
+                    .orElseThrow(() -> new RuntimeException("❌ Student details not found!"));
+
+            if (request.getDepartment() != null) student.setDepartment(request.getDepartment());
+            if (request.getRollNumber() != null) student.setRollNumber(request.getRollNumber());
+
+            studentRepository.save(student);
+        } else if (user.getRole() == AppRole.ROLE_TEACHER) {
+            Teacher teacher = teacherRepository.findByUser(user)
+                    .orElseThrow(() -> new RuntimeException("❌ Teacher details not found!"));
+
+            if (request.getDepartment() != null) teacher.setDepartment(request.getDepartment());
+            if (request.getTeacherId() != null) teacher.setTeacherId(request.getTeacherId());
+
+            teacherRepository.save(teacher);
+        }
+
+        return ResponseEntity.ok("✅ User details updated successfully!");
+    }
+
+
 }

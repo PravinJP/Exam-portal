@@ -30,10 +30,10 @@ public class UserDetailsImpl implements UserDetails {
     public static UserDetailsImpl build(Users user) {
         return new UserDetailsImpl(
                 user.getUserId(),
-                user.getUserName(),
+                user.getUsername(),
                 user.getEmail(),
                 user.getPassword(),
-                new SimpleGrantedAuthority(user.getRole().getRoleName().name())
+                new SimpleGrantedAuthority(user.getRole().name())
         );
     }
 
