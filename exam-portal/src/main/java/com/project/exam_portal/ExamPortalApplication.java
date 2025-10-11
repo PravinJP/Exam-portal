@@ -8,6 +8,7 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.client.RestTemplate;
 
 @SpringBootApplication
 public class ExamPortalApplication {
@@ -31,6 +32,11 @@ public class ExamPortalApplication {
 				System.out.println("✅ Default admin created: admin@example.com / admin123");
 			}
 		};
+	}
 
+	// ✅ RestTemplate bean for GenAI calls
+	@Bean
+	public RestTemplate restTemplate() {
+		return new RestTemplate();
 	}
 }
