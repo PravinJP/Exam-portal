@@ -17,7 +17,7 @@ public class Test {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long testId;
 
-    private Long teacherId;
+    private String teacherId;
 
     @Column(nullable = false)
     private String title;

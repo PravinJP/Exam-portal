@@ -74,6 +74,7 @@ public class SecurityConfig {
                         // Logout + /me require authentication
                         .requestMatchers("/api/auth/logout").authenticated()
                         .requestMatchers("/api/auth/me").authenticated()
+                        .requestMatchers("/api/teacher/tests/**").hasRole("TEACHER")
 
                         // Everything else is protected
                         .anyRequest().authenticated()

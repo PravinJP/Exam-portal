@@ -73,7 +73,7 @@ public class JwtUtils {
 
     // For Teacher
     public String generateTokenForTeacher(Teacher teacher) {
-        return generateToken(teacher.getTeacherId(), "ROLE_TEACHER");
+        return generateToken(teacher.getUser().getUsername(), "ROLE_TEACHER");
     }
 
     // For Student

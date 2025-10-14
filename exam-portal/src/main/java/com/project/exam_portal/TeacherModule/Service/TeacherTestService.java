@@ -1,5 +1,4 @@
-package com.project.exam_portal.TeacherModule.Controller.Service;
-
+package com.project.exam_portal.TeacherModule.Service;
 
 import com.project.exam_portal.Core.Model.CodingQuestion;
 import com.project.exam_portal.Core.Model.Test;
@@ -11,7 +10,11 @@ import com.project.exam_portal.Core.PayLoad.TestRequest;
 import com.project.exam_portal.Core.Repositories.CodingQuestionRepository;
 import com.project.exam_portal.Core.Repositories.TestCaseRepository;
 import com.project.exam_portal.Core.Repositories.TestRepository;
+import com.project.exam_portal.common.auth.models.Teacher;
+import com.project.exam_portal.common.auth.repositories.TeacherRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,28 +33,47 @@ public class TeacherTestService {
     private TestCaseRepository testCaseRepository;
 
     @Autowired
+    private TeacherRepository teacherRepository;
+
+    @Autowired
     private RestTemplate restTemplate;
 
     @Value("${genai.endpoint}")
     private String genAiEndpoint;
 
+
     public Test createTest(TestRequest request) {
+        // --- Get logged-in username from JWT ---
+        Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        String username;
+        if (principal instanceof UserDetails) {
+            username = ((UserDetails) principal).getUsername();
+        } else {
+            username = principal.toString();
+        }
+
+        // --- Map username to teacherId ---
+        Teacher teacher = teacherRepository.findByUser_Username(username)
+                .orElseThrow(() -> new RuntimeException("Teacher not found for username: " + username));
+        String teacherId = teacher.getTeacherId();
+
+        // --- Save Test in DB ---
         Test test = new Test();
         test.setTitle(request.getTitle());
         test.setDescription(request.getDescription());
         test.setDifficulty(request.getDifficulty());
-        test.setNumQuestions(request.getNumQuestions());
+        test.setNumQuestions(request.getNum_coding_questions());
         test.setTopics(request.getTopics());
-        test.setTeacherId(request.getTeacherId());
+        test.setTeacherId(teacherId);
         test = testRepository.save(test);
 
-        GenAIResponse aiResponse = restTemplate.postForObject(
-                genAiEndpoint, request, GenAIResponse.class
-        );
+        // --- Call AI endpoint ---
+        GenAIResponse aiResponse = restTemplate.postForObject(genAiEndpoint, request, GenAIResponse.class);
 
         if (aiResponse == null || aiResponse.getQuestions() == null)
             throw new RuntimeException("GenAI returned empty response");
 
+        // --- Save Coding Questions + TestCases ---
         for (CodingQuestionResponse qRes : aiResponse.getQuestions()) {
             CodingQuestion cq = new CodingQuestion();
             cq.setTest(test);
@@ -89,7 +111,7 @@ public class TeacherTestService {
         return test;
     }
 
-    public List<Test> getAllTestsByTeacher(Long teacherId) {
+    public List<Test> getAllTestsByTeacher(String teacherId) {
         return testRepository.findByTeacherId(teacherId);
     }
 }

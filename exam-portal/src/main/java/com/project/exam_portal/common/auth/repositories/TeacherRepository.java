@@ -10,6 +10,7 @@ public interface TeacherRepository extends JpaRepository<Teacher, Long> {
     Optional<Teacher> findByTeacherIdAndDepartment(String teacherId, String department);
     boolean existsByTeacherId(String teacherId);
 
-
     Optional<Teacher> findByUser(Users user);
+
+    Optional<Teacher> findByUser_Username(String username); // ✅ fixed
 }
